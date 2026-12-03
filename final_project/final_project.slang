@@ -237,11 +237,11 @@ void compute_main(uint2 tid : SV_DispatchThreadID,
             }
 
             // If this point light is not blocked, add its light contribution 
-            if(!shadow){
+            if(!shadow && (mode != 0 || dot(n, shadow_dir) > 0)){
                 float shade_level;
                 float3 l = shadow_dir; 
 
-                //CELL SHADING
+                // cel shading shadow
                 if (mode == 0){
                     if(dot(n, l) > 0){
                         shade_level = 1.5;
@@ -253,11 +253,25 @@ void compute_main(uint2 tid : SV_DispatchThreadID,
                 }
 
                 color += throughput * (light.intensity / (d * d)) * (Kd * shade_level);
-            } else {
-                color += throughput * Kd * 0.25;
-            }
 
-            
+                // cel shaded highlight
+                if (mode == 0) {
+                    float3 h = normalize(l - normalize(dir)); // halfway between light and viewer
+                    if (dot(n, h) > 0.97) {
+                        color += throughput * (light.intensity / (d * d)) * 0.3;
+                    }
+                }
+
+                // cel shaded rim light
+                if (mode == 0) {
+                    float rim = 1.0 - max(dot(n, -normalize(dir)), 0.0); // 0 facing camera, 1 at the edge
+                    if (rim > 0.7) {
+                        color += throughput * Kd * 0.3;
+                    }
+                }
+            } else {
+                color += throughput * Kd * 0.25; //0.25 makes the shadow dimmer
+            }
         }
 
 
