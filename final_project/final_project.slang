@@ -7,6 +7,43 @@ bool intersect_sphere(float3 origin, Sphere sphere, float3 dir, out float2 t){
     return solve_quadratic(a, b, c, t);
 }
 
+float3 shade_cel(float3 n, float3 l, float3 dir, float3 Kd, float3 radiance) {
+    // facing away from the light: same tone as a shadow
+    if (dot(n, l) <= 0) {
+        return Kd * 0.25;
+    }
+
+    float3 result = radiance * Kd;
+
+    // highlight
+    float3 h = normalize(l - normalize(dir)); //finds a ray halfway between camera to point and light to point
+    if (dot(n, h) > 0.97) { //if the normal ray is close to the highlight ray
+        result += radiance * 0.3; //add extra light 
+    }
+
+    // rim light
+    float facing = dot(n, -normalize(dir)); //check if the direction of camera forms a right angle with point normal (meaning it is on the rim)
+    if (facing < 0.3 && facing > -0.2) { //a little buffer behidn where camera sees
+        result += Kd * 0.3;
+    }
+
+    return result;
+}
+
+float3 shade_smooth(float3 n, float3 l, float3 Kd, float3 radiance) {
+    float shade_level = max(dot(n, l), 0);
+    return radiance * (Kd * shade_level);
+}
+
+float3 shade_light(int mode, float3 n, float3 l, float3 dir, float3 Kd, float3 radiance) {
+    switch (mode) {
+        case 0:
+            return shade_cel(n, l, dir, Kd, radiance);
+        default:
+            return shade_smooth(n, l, Kd, radiance);
+    }
+}
+
 import final_project_common;
 
 [shader("compute")]
@@ -236,41 +273,12 @@ void compute_main(uint2 tid : SV_DispatchThreadID,
                 }
             }
 
-            // If this point light is not blocked, add its light contribution 
-            if(!shadow && (mode != 0 || dot(n, shadow_dir) > 0)){
-                float shade_level;
-                float3 l = shadow_dir; 
-
-                // cel shading shadow
-                if (mode == 0){
-                    if(dot(n, l) > 0){
-                        shade_level = 1.5;
-                    } else {
-                        shade_level = 0.0;
-                    }
-                } else {
-                    shade_level = max(dot(n, l), 0);
-                }
-
-                color += throughput * (light.intensity / (d * d)) * (Kd * shade_level);
-
-                // cel shaded highlight
-                if (mode == 0) {
-                    float3 h = normalize(l - normalize(dir)); // halfway between light and viewer
-                    if (dot(n, h) > 0.97) {
-                        color += throughput * (light.intensity / (d * d)) * 0.3;
-                    }
-                }
-
-                // cel shaded rim light
-                if (mode == 0) {
-                    float rim = 1.0 - max(dot(n, -normalize(dir)), 0.0); // 0 facing camera, 1 at the edge
-                    if (rim > 0.7) {
-                        color += throughput * Kd * 0.3;
-                    }
-                }
+            // If this point light is not blocked, add its light contribution
+            if (!shadow) {
+                float3 l = shadow_dir;
+                color += throughput * shade_light(mode, n, l, dir, Kd, light.intensity / (d * d));
             } else {
-                color += throughput * Kd * 0.25; //0.25 makes the shadow dimmer
+                color += throughput * Kd * 0.25; // add a dim color to the shaded regions (ambient light)
             }
         }
 
