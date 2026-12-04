@@ -1,1 +1,2 @@
-from .final_project import final_project
+from .final_project import cel_shading
+from .final_project import dot_shading

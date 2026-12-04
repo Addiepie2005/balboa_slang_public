@@ -121,12 +121,17 @@ if __name__ == "__main__":
     p.add_argument('-time', type=float, default=0)
     p.set_defaults(func=hw3.hw3_6)
 
-    # Final Project
-    p = subparsers.add_parser("fp")
+    # Cel Shading
+    p = subparsers.add_parser("cel")
     p.add_argument('scene')
     p.add_argument('-time', type=float, default=0)
-    p.add_argument('-mode', choices=['cel', 'hatch', 'toon_all'], default='cel')
-    p.set_defaults(func=final_project.final_project)
+    p.set_defaults(func=final_project.cel_shading)
+
+    # Dot Shading
+    p = subparsers.add_parser("dot")
+    p.add_argument('scene')
+    p.add_argument('-time', type=float, default=0)
+    p.set_defaults(func=final_project.dot_shading)
 
     # HW 4
     for part, func in [
