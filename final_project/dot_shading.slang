@@ -7,44 +7,21 @@ bool intersect_sphere(float3 origin, Sphere sphere, float3 dir, out float2 t){
     return solve_quadratic(a, b, c, t);
 }
 
-float3 shade_cel(float3 n, float3 l, float3 dir, float3 Kd, float3 radiance) {
-    // facing away from the light: same tone as a shadow
-    if (dot(n, l) <= 0) {
-        return Kd * 0.25;
-    }
-
-    float3 result = radiance * Kd;
-
-    // highlight
-    float3 h = normalize(l - normalize(dir)); //finds a ray halfway between camera to point and light to point
-    if (dot(n, h) > 0.97) { //if the normal ray is close to the highlight ray
-        result += radiance * 0.3; //add extra light 
-    }
-
-    // rim light
-    float facing = dot(n, -normalize(dir)); //check if the direction of camera forms a right angle with point normal (meaning it is on the rim)
-    if (facing < 0.3 && facing > -0.2) { //a little buffer behidn where camera sees
-        result += Kd * 0.3;
-    }
-
-    return result;
-}
-
-float3 shade_smooth(float3 n, float3 l, float3 Kd, float3 radiance) {
-    float shade_level = max(dot(n, l), 0);
-    return radiance * (Kd * shade_level);
-}
-
-float3 shade_light(int mode, float3 n, float3 l, float3 dir, float3 Kd, float3 radiance) {
-    switch (mode) {
-        case 0:
-            return shade_cel(n, l, dir, Kd, radiance);
-        default:
-            return shade_smooth(n, l, Kd, radiance);
-    }
-}
-
 import final_project_common;
+
+// 5 levels:
+// 0-2
+// 3-5
+// 6-9
+// 10-12
+// 13-15
+static const int dot_order[16] = {
+     0,  8,  2, 10,
+    12,  4, 14,  6,
+     3, 11,  1,  9,
+    15,  7, 13,  5
+};
+
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -185,7 +162,9 @@ void compute_main(uint2 tid : SV_DispatchThreadID,
         }
 
         if (!hit){
-            color += throughput * background;
+            // color += throughput * background;
+            // change the background to just white for dithering
+            color += throughput * float3(1.0);
             break;
         }
 
@@ -276,26 +255,60 @@ void compute_main(uint2 tid : SV_DispatchThreadID,
 
 
             // If this point light is not blocked, add its light contribution
+            int pixel_scaling = 2;
+            int bayer_x = (tid.x / pixel_scaling) % 4;
+            int bayer_y = (tid.y / pixel_scaling) % 4;
+
+            // x + (4*y)
+            int order_num = dot_order[bayer_x + (4 * bayer_y)];
+
+            color += throughput * float3(0.0) * 0.25;
             if (!shadow && dot(n, shadow_dir) > 0) {
                 float3 l = shadow_dir;
 
-                float3 shade_level = light.intensity / (d * d) * Kd;
+                float3 shade_level = float3(1.0);
 
-                // highlight
-                float3 h = normalize(l - normalize(dir)); //finds a ray halfway between camera to point and light to point
-                if (dot(n, h) > 0.97) { //if the normal ray is close to the highlight ray
-                    shade_level += light.intensity / (d * d) * 0.3; //add extra light 
+                // 5 levels:
+                // 0-2 
+                // 3-5 0.8
+                // 6-9 0.6
+                // 10-12 0.4
+                // 13-15   0.2
+                // have our 5 levels
+                if((dot(n, shadow_dir) < 0.4) && (order_num <= 12)){
+                    // darkest non full shadow and we are in a black pixel
+                    shade_level = float3(0.0);
+
+                }else if((dot(n, shadow_dir) < 0.6) && (order_num <= 9)){
+                    shade_level = float3(0.0);
+
+                }else if((dot(n, shadow_dir) < 0.8) && (order_num <= 5)){
+                    shade_level = float3(0.0);
+                }else if(order_num <= 2){
+                    shade_level = float3(0.0);
                 }
 
-                // rim light
-                float facing = dot(n, -normalize(dir)); //check if the direction of camera forms a right angle with point normal (meaning it is on the rim)
-                if (facing < 0.3 && facing > -0.2) { //a little buffer behidn where camera sees
-                    shade_level += Kd * 0.3;
-                }
+
+
+                // // highlight
+                // float3 h = normalize(l - normalize(dir)); //finds a ray halfway between camera to point and light to point
+                // if (dot(n, h) > 0.97) { //if the normal ray is close to the highlight ray
+                //     shade_level += light.intensity / (d * d) * 0.3; //add extra light 
+                // }
+
+                // // rim light
+                // float facing = dot(n, -normalize(dir)); //check if the direction of camera forms a right angle with point normal (meaning it is on the rim)
+                // if (facing < 0.3 && facing > -0.2) { //a little buffer behidn where camera sees
+                //     shade_level += Kd * 0.3;
+                // }
 
                 color += throughput * shade_level;
             } else {
-                color += throughput * Kd * 0.25; // add a dim color to the shaded regions (ambient light)
+                // if we are in the full shadow we just set the pixel to black
+
+                color += throughput * float3(0.0);
+
+                // color += throughput * Kd * 0.25; // add a dim color to the shaded regions (ambient light)
             }
         }
 
