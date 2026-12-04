@@ -273,10 +273,27 @@ void compute_main(uint2 tid : SV_DispatchThreadID,
                 }
             }
 
+
+
             // If this point light is not blocked, add its light contribution
-            if (!shadow) {
+            if (!shadow && dot(n, shadow_dir) > 0) {
                 float3 l = shadow_dir;
-                color += throughput * shade_light(mode, n, l, dir, Kd, light.intensity / (d * d));
+
+                float3 shade_level = light.intensity / (d * d) * Kd;
+
+                // highlight
+                float3 h = normalize(l - normalize(dir)); //finds a ray halfway between camera to point and light to point
+                if (dot(n, h) > 0.97) { //if the normal ray is close to the highlight ray
+                    shade_level += light.intensity / (d * d) * 0.3; //add extra light 
+                }
+
+                // rim light
+                float facing = dot(n, -normalize(dir)); //check if the direction of camera forms a right angle with point normal (meaning it is on the rim)
+                if (facing < 0.3 && facing > -0.2) { //a little buffer behidn where camera sees
+                    shade_level += Kd * 0.3;
+                }
+
+                color += throughput * shade_level;
             } else {
                 color += throughput * Kd * 0.25; // add a dim color to the shaded regions (ambient light)
             }
