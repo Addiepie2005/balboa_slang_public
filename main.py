@@ -133,6 +133,12 @@ if __name__ == "__main__":
     p.add_argument('-time', type=float, default=0)
     p.set_defaults(func=final_project.dot_shading)
 
+    # Color Dot Shading
+    p = subparsers.add_parser("c_dot")
+    p.add_argument('scene')
+    p.add_argument('-time', type=float, default=0)
+    p.set_defaults(func=final_project.color_dots_shading)
+
     # HW 4
     for part, func in [
         ("4_1", hw4.hw4_1),
