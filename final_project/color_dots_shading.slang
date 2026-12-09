@@ -250,64 +250,15 @@ void compute_main(uint2 tid : SV_DispatchThreadID,
                 }
             }
 
+                // If this point light is not blocked, add its light contribution
+                if (!shadow && dot(n, shadow_dir) > 0) {
+                    float3 shade_level = Kd * max(dot(n, shadow_dir), 0.2);
 
+                    color += throughput * shade_level;
+                } else {
 
-            // If this point light is not blocked, add its light contribution
-            int pixel_scaling = 2;
-            int bayer_x = (tid.x / pixel_scaling) % 4;
-            int bayer_y = (tid.y / pixel_scaling) % 4;
-
-            // x + (4*y)
-            int order_num = dot_order[bayer_x + (4 * bayer_y)];
-
-            color += throughput * float3(0.0) * 0.25;
-            if (!shadow && dot(n, shadow_dir) > 0) {
-                float3 l = shadow_dir;
-
-                float3 shade_level = Kd;
-
-                // 5 levels:
-                // 0-2 
-                // 3-5 0.8
-                // 6-9 0.6
-                // 10-12 0.4
-                // 13-15   0.2
-                // have our 5 levels
-                if((dot(n, shadow_dir) < 0.4) && (order_num <= 12)){
-                    // darkest non full shadow and we are in a black pixel
-                    shade_level = Kd *0.4;
-
-                }else if((dot(n, shadow_dir) < 0.6) && (order_num <= 9)){
-                    shade_level = Kd *0.6;
-
-                }else if((dot(n, shadow_dir) < 0.8) && (order_num <= 5)){
-                    shade_level = Kd * 0.8;
-                }else if(order_num <= 2){
-                    shade_level = Kd * 0.95;
+                    color += throughput * Kd * 0.2;
                 }
-
-
-
-                // // highlight
-                // float3 h = normalize(l - normalize(dir)); //finds a ray halfway between camera to point and light to point
-                // if (dot(n, h) > 0.97) { //if the normal ray is close to the highlight ray
-                //     shade_level += light.intensity / (d * d) * 0.3; //add extra light 
-                // }
-
-                // // rim light
-                // float facing = dot(n, -normalize(dir)); //check if the direction of camera forms a right angle with point normal (meaning it is on the rim)
-                // if (facing < 0.3 && facing > -0.2) { //a little buffer behidn where camera sees
-                //     shade_level += Kd * 0.3;
-                // }
-
-                color += throughput * shade_level;
-            } else {
-                // if we are in the full shadow we just set the pixel to black
-
-                color += throughput * Kd * 0.2;
-
-                // color += throughput * Kd * 0.25; // add a dim color to the shaded regions (ambient light)
-            }
         }
 
 
@@ -316,5 +267,44 @@ void compute_main(uint2 tid : SV_DispatchThreadID,
         dir = reflect(dir, n);
         
     }
-    image[tid] = float4(color, 1.0); 
+
+    //formula found from https://stackoverflow.com/questions/2426432/convert-rgb-color-to-cmyk to convert rgb to cmyk
+    float k = min(1.0 - color.r, min(1.0 - color.g, 1.0 - color.b));
+    float3 cmy = (1 - color - k) / (max ((1 - k), 0.001));
+    float4 cmyk = float4(cmy, k);
+
+    float amounts[4] = { cmy.x, cmy.y, cmy.z, k };
+    float angles[4]  = { 105.0, 75.0, 0.0, 45.0 }; //classic angles for printing from https://kenthebookprinter.com/terms/screen-angles
+    float3 inks[4] = {
+        float3(0.0, 0.7, 0.9), // cyan
+        float3(0.9, 0.1, 0.5), // magenta
+        float3(1.0, 0.9, 0.1), // yellow
+        float3(0.1, 0.1, 0.1)  // black
+    };
+
+    float grid_size = 6;
+    float2 pixel = tid + 0.5;
+    float3 cmyk_color = float3(0.96, 0.93, 0.84);
+    
+    for(int i = 0; i < 4; i ++){
+        float curr_angle = angles[i];
+        //rotate the pixel and check for intersection
+        //(has same effect as rotating the grid and checking for 
+        //intersection... but easier)
+        float c = cos(radians(curr_angle));
+        float s = sin(radians(curr_angle));
+
+        float2 p = float2(c * pixel.x - s * pixel.y, s * pixel.x + c * pixel.y)/grid_size; //Now everything is in terms of grid size
+
+        float dist = length(frac(p) - 0.5);
+
+        float radius = cmyk[i]/1.5; //Number we used to change the saturation/strength of the total image
+
+        if (dist < radius){
+            cmyk_color -= (1 - inks[i]);
+        }
+    }
+
+    image[tid] = float4(cmyk_color, 1.0); 
+    
 }

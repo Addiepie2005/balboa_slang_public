@@ -8,8 +8,8 @@ import final_project
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
 
-    parser.add_argument('-width', type=int, default=640)
-    parser.add_argument('-height', type=int, default=480)
+    parser.add_argument('-width', type=int, default=640*2)
+    parser.add_argument('-height', type=int, default=480*2)
     parser.add_argument("-output", type=str)
     subparsers = parser.add_subparsers(dest="hw", required=True)
     # HW 1.1
@@ -138,6 +138,13 @@ if __name__ == "__main__":
     p.add_argument('scene')
     p.add_argument('-time', type=float, default=0)
     p.set_defaults(func=final_project.color_dots_shading)
+
+    # Contour Shading
+    p = subparsers.add_parser("con")
+    p.add_argument('scene')
+    p.add_argument('-time', type=float, default=0)
+    p.set_defaults(func=final_project.contour_shading)
+
 
     # HW 4
     for part, func in [
