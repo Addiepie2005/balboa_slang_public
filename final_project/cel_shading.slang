@@ -166,7 +166,7 @@ void compute_main(uint2 tid : SV_DispatchThreadID,
         for(int i = 0; i < num_lights; i++){
             PointLight light = lights[i];
 
-            float3 shadow_origin = hit_point;
+            float3 shadow_origin = hit_point + n * 0.01;
             float3 shadow_dir = normalize(light.position - shadow_origin);
 
             float d = length(light.position - shadow_origin);
