@@ -10,11 +10,11 @@ bool intersect_sphere(float3 origin, Sphere sphere, float3 dir, out float2 t){
 import final_project_common;
 
 // 5 levels:
-// 0-2
+// 0-2        lightest
 // 3-5
 // 6-9
 // 10-12
-// 13-15
+// 13-15      darkest
 static const int dot_order[16] = {
      0,  8,  2, 10,
     12,  4, 14,  6,
@@ -270,37 +270,22 @@ void compute_main(uint2 tid : SV_DispatchThreadID,
 
                 // 5 levels:
                 // 0-2 
-                // 3-5 0.8
-                // 6-9 0.6
-                // 10-12 0.4
-                // 13-15   0.2
+                // 0-5 0.8
+                // 0-9 0.6
+                // 0-12 0.4
+                // 0-15   0.2
                 // have our 5 levels
                 if((dot(n, shadow_dir) < 0.4) && (order_num <= 12)){
                     // darkest non full shadow and we are in a black pixel
                     shade_level = float3(0.0);
-
                 }else if((dot(n, shadow_dir) < 0.6) && (order_num <= 9)){
                     shade_level = float3(0.0);
-
                 }else if((dot(n, shadow_dir) < 0.8) && (order_num <= 5)){
                     shade_level = float3(0.0);
                 }else if(order_num <= 2){
                     shade_level = float3(0.0);
                 }
 
-
-
-                // // highlight
-                // float3 h = normalize(l - normalize(dir)); //finds a ray halfway between camera to point and light to point
-                // if (dot(n, h) > 0.97) { //if the normal ray is close to the highlight ray
-                //     shade_level += light.intensity / (d * d) * 0.3; //add extra light 
-                // }
-
-                // // rim light
-                // float facing = dot(n, -normalize(dir)); //check if the direction of camera forms a right angle with point normal (meaning it is on the rim)
-                // if (facing < 0.3 && facing > -0.2) { //a little buffer behidn where camera sees
-                //     shade_level += Kd * 0.3;
-                // }
 
                 color += throughput * shade_level;
             } else {
