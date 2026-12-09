@@ -38,16 +38,16 @@ void compute_main(uint2 tid : SV_DispatchThreadID,
     float image_width = 2 * tan(F / 2.0);
     float image_height = image_width / a_ratio;
 
-    float line_radius = 1.5;   // bigger = thicker lines
-    int center_id = -1;        // what the middle ray hit (-1 = background)
+    float line_radius = 1.5;   // Width of the circle of rays we are going to shoot
+    int center_id = -1;
     float center_depth = 1e30;
-    int edge_count = 0;
+    int darkness_points = 0;
     float inv_depth[9];
 
     // sample 0 is this pixel, samples 1-8 form a circle around it
     for (int s = 0; s < 9; s++) {
         float2 offset = float2(0.0);
-        if (s > 0) {
+        if (s > 0) { //Rotate and encircle the main pixel (pixel 0)
             float angle = radians(45.0 * s);
             offset = line_radius * float2(cos(angle), sin(angle));
         }
@@ -82,7 +82,12 @@ void compute_main(uint2 tid : SV_DispatchThreadID,
 
                     float t0 = min(t.x, t.y);
                     float t1 = max(t.x, t.y);
-                    float closest_intersect = (t0 > EPSILON) ? t0 : t1;
+                    float closest_intersect;
+                    if(t0 > EPSILON){
+                        closest_intersect = t0;
+                    } else {
+                        closest_intersect = t1;
+                    }
                     if (closest_intersect <= EPSILON) {
                         continue;
                     }
@@ -138,20 +143,21 @@ void compute_main(uint2 tid : SV_DispatchThreadID,
         if (s == 0) {
             center_id = closest_id;
         } else if (closest_id != center_id) {
-            edge_count++;   // a different object or the background
+            darkness_points++;   // rays 1-8 maybe hit a different object from ray 0 meaning
+                                 // it is probably near a boundary and may need to be colored
         }
     }
-
-    // partial counts become gray, which smooths the line
+    
     // samples s and s + 4 are on opposite sides of the pixel
     for (int s = 1; s <= 4; s++) {
         float bend = abs(inv_depth[s] + inv_depth[s + 4] - 2.0 * inv_depth[0]);
-        if (bend > 0.02 * inv_depth[0]) {
-            edge_count++;
+        if (bend > 0.01 * inv_depth[0]) {
+            darkness_points++;
         }
     }
 
-    float darkness = saturate(edge_count / 4.0);
+    // lower darkness_points counts become gray, which smooths the line
+    float darkness = saturate(darkness_points / 4.0);
     float3 color = float3(1.0 - darkness);
 
     image[tid] = float4(color, 1.0);
