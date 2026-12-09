@@ -12,5 +12,5 @@ dependencies = [
     "matplotlib",
     "trimesh",
     "imageio",
-    "imageio-ffmpeg"
+    "imageio-ffmpeg",
 ]
